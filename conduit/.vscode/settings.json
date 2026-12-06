@@ -1,0 +1,11 @@
+{
+  "C_Cpp.intelliSenseEngine": "Tag Parser",
+  "C_Cpp.intelliSenseCacheSize": 512,
+  "files.watcherExclude": {
+    "**/.pio/**": true
+  },
+  "search.exclude": {
+    "**/.pio/**": true
+  },
+  "platformio-ide.autoRebuildAutocompleteIndex": false
+}
