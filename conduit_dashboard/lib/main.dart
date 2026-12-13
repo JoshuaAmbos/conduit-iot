@@ -66,6 +66,7 @@ class _ConduitDashboardPageState extends State<ConduitDashboardPage> {
 
   Timer? _tickTimer;
   bool _simulationMode = false;
+  bool _bridgeConnected = false;
   DemoPreset _simPreset = DemoPreset.dryIdle;
 
   TelemetrySnapshot? _snapshot;
@@ -91,7 +92,10 @@ class _ConduitDashboardPageState extends State<ConduitDashboardPage> {
     if (!_simulationMode) {
       _bridgeClient.connectWebSocket(
         onSnapshot: _applySnapshot,
-        onConnectionChanged: (_) {},
+        onConnectionChanged: (bool connected) {
+          if (!mounted || _simulationMode) return;
+          setState(() => _bridgeConnected = connected);
+        },
       );
     }
 
@@ -118,6 +122,8 @@ class _ConduitDashboardPageState extends State<ConduitDashboardPage> {
 
     if (fetched != null) {
       _applySnapshot(fetched);
+    } else {
+      setState(() => _bridgeConnected = false);
     }
   }
 
@@ -125,6 +131,9 @@ class _ConduitDashboardPageState extends State<ConduitDashboardPage> {
     if (!mounted) return;
     setState(() {
       _snapshot = snap;
+      if (!_simulationMode) {
+        _bridgeConnected = true;
+      }
       _sampleIndex++;
       _history.add(
         HydraulicHistoryPoint(
@@ -150,6 +159,7 @@ class _ConduitDashboardPageState extends State<ConduitDashboardPage> {
       _simulationMode = enabled;
       if (enabled) {
         _bridgeClient.disconnectWebSocket();
+        _bridgeConnected = false;
       } else {
         _simulator.resetDebounce();
       }
@@ -223,6 +233,24 @@ class _ConduitDashboardPageState extends State<ConduitDashboardPage> {
     );
   }
 
+  void _exportPdf() {
+    final List<BlockageIncident> incidents = _visibleIncidents;
+    final List<int> pdfBytes = buildIncidentsPdf(incidents);
+    final String ts = DateTime.now().toIso8601String().replaceAll(':', '-');
+    downloadPdfFile('conduit_incidents_$ts.pdf', pdfBytes);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          incidents.isEmpty
+              ? 'Exported empty PDF.'
+              : 'Exported ${incidents.length} incident(s) to PDF.',
+        ),
+      ),
+    );
+  }
+
   static Color _statusColor(HydraulicState state) {
     return switch (state) {
       HydraulicState.dryIdle => const Color(0xFF34D399),
@@ -255,6 +283,20 @@ class _ConduitDashboardPageState extends State<ConduitDashboardPage> {
     final bool hasData = snap != null;
     final Color statusColor = _statusColor(state);
     final List<BlockageIncident> incidents = _visibleIncidents;
+    final bool isSystemConnected = !_simulationMode &&
+        (_bridgeConnected || _bridgeClient.isWebSocketConnected) &&
+        node.connected;
+    final bool isBridgeOnly = !_simulationMode &&
+        (_bridgeConnected || _bridgeClient.isWebSocketConnected) &&
+        !node.connected;
+
+    final (String connLabel, Color connColor) = _simulationMode
+        ? ('Simulated', const Color(0xFF94A3B8))
+        : (isSystemConnected
+            ? ('Connected', const Color(0xFF34D399))
+            : (isBridgeOnly
+                ? ('Waiting Node', const Color(0xFFFBBF24))
+                : ('Disconnected', const Color(0xFFF87171))));
 
     return Scaffold(
       appBar: AppBar(
@@ -276,6 +318,8 @@ class _ConduitDashboardPageState extends State<ConduitDashboardPage> {
           ),
         ),
         actions: [
+          _ConnectionSignifier(label: connLabel, color: connColor),
+          const SizedBox(width: 12),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Row(
@@ -335,6 +379,7 @@ class _ConduitDashboardPageState extends State<ConduitDashboardPage> {
                   incidents: incidents,
                   onClear: _clearIncidents,
                   onExportCsv: _exportCsv,
+                  onExportPdf: _exportPdf,
                 ),
               ],
             ),
@@ -392,6 +437,50 @@ class _ConduitDashboardPageState extends State<ConduitDashboardPage> {
           ],
         );
       },
+    );
+  }
+}
+
+class _ConnectionSignifier extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _ConnectionSignifier({
+    required this.label,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFF111720),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -538,11 +627,13 @@ class _IncidentLogCard extends StatelessWidget {
   final List<BlockageIncident> incidents;
   final VoidCallback onClear;
   final VoidCallback onExportCsv;
+  final VoidCallback onExportPdf;
 
   const _IncidentLogCard({
     required this.incidents,
     required this.onClear,
     required this.onExportCsv,
+    required this.onExportPdf,
   });
 
   String _formatTimestamp(DateTime dt) {
@@ -603,6 +694,23 @@ class _IncidentLogCard extends StatelessWidget {
                   ),
                   child:
                       const Text('Export CSV', style: TextStyle(fontSize: 12)),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: onExportPdf,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFE2E8F0),
+                    side: const BorderSide(color: Color(0xFF263040)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child:
+                      const Text('Export PDF', style: TextStyle(fontSize: 12)),
                 ),
               ],
             ),
