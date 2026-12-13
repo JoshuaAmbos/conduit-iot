@@ -1,45 +1,43 @@
-# Conduit — Real-Time Urban Drainage Surcharge & Segmented Blockage Alert System
+# Conduit — Catch Basin Telemetry Bridge & Dashboard
 
-Dual-node ESP32 telemetry bridge (`bridge.py`) and Flutter real-time dashboard (`lib/`) for monitoring upstream (**Node A**) and downstream (**Node B**) drainage depth, flow rate, hydraulic differential ($\Delta h = h_A - h_B$), blockage persistence, and 90% critical surcharge conditions.
+Serial-to-WebSocket/HTTP telemetry bridge (`bridge.py`) and Flutter real-time dashboard (`lib/`) tailored to the ESP32 catch basin firmware in [`../conduit/src/main.cpp`](../conduit/src/main.cpp).
 
 ## Architecture
 
-- **`bridge.py`**: Dual-port USB Serial reader (`115200 baud`, newline-delimited JSON every `1000 ms`) + hydraulic correlation engine + WebSocket (`ws://0.0.0.0:8765`) & HTTP (`http://0.0.0.0:5000`) server.
+- **`bridge.py`**: Single-node USB Serial reader (`115200 baud`, 1 Hz `[RAW] ... || [CALC] ...` telemetry & boot calibration messages) + hydraulic state machine + WebSocket (`ws://0.0.0.0:8765`) & HTTP (`http://0.0.0.0:5000`) server.
 - **`lib/`**: Flutter Web/Desktop dashboard with:
-  - Live WebSocket streaming (with automatic HTTP polling fallback).
-  - Built-in **Demo / Simulation Mode** with presets for *Dry / Idle*, *Active Runoff*, and *Segment A -> B Blockage*.
-  - Animated **Segment A -> B** pipe profile diagram.
-  - Synchronized `fl_chart` trend charts (Water Depth $h_A, h_B$ vs. Flow Rate $Q_A, Q_B$).
-  - Timestamped **Blockage Alert Incident Log** with one-click **Export CSV**.
-  - **Calibration Settings** drawer for `MOUNT_HEIGHT_A_CM`, `MOUNT_HEIGHT_B_CM`, `PIPE_CAPACITY_DEPTH_CM`, `DELTA_H_THRESHOLD_CM`, `MIN_FLOW_THRESHOLD_LMIN`, and `10s Demo` / `180s Standard` persistence timer.
+  - Live WebSocket streaming (`ws://localhost:8765`) with automatic HTTP polling fallback (`http://localhost:5000/data`).
+  - Built-in **Demo Mode** with presets for all `main.cpp` states: *Dry / Idle*, *Active Runoff*, *Blockage Warning*, *Near Overflow*, *Overflow (> 10 cm)*, and *Uncalibrated*.
+  - Animated **Catch Basin Cross-Section** showing auto-calibrated mount height, 2 cm HC-SR04 blind zone, blockage (`4.0 cm`), surcharge (`80% / 8.0 cm`), and overflow (`> 10.0 cm`) thresholds.
+  - Synchronized `fl_chart` trend charts: **Water Depth**, **Flow Rate**, and **Stabilized AirGap vs. Raw Ping**.
+  - Timestamped **Incident Log** with one-click **Export CSV**.
+  - **Calibration & DSP** drawer synced with `conduit/src/main.cpp` (`CALIBRATED_MOUNT_CM`, `MAX_WATER_LEVEL_CM`, `BLOCKAGE_DEPTH_CM`, `SURCHARGE_FILL_PCT`, `MIN_FLOW_LMIN`, `BLOCKAGE_DEBOUNCE_SEC`, and read-only DSP parameters: 7 pings @ 50 ms, middle-3 trimmed mean, EMA α=0.35, ±0.30 cm deadband).
 
 ## 1. Running the Serial & WebSocket Bridge
 
-Install `pyserial` (only required when reading physical ESP32 boards):
+Install `pyserial` (only required when reading a physical ESP32 board):
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### With Physical ESP32 Nodes (Node A & Node B)
+### With Physical ESP32 Hardware
 
 ```bash
-python3 bridge.py --port-a /dev/ttyUSB0 --port-b /dev/ttyUSB1 --baud 115200
-```
+# Auto-detect connected ESP32 USB serial port (e.g., /dev/ttyUSB1)
+python3 bridge.py
 
-For live defense testing with a 10-second blockage persistence timer:
-
-```bash
-python3 bridge.py --port-a /dev/ttyUSB0 --port-b /dev/ttyUSB1 --persistence 10
+# Or specify a port explicitly
+python3 bridge.py --port /dev/ttyUSB1 --baud 115200
 ```
 
 ### Without Hardware (Bridge Simulator)
 
 ```bash
-python3 bridge.py --simulate cycle --persistence 10
+python3 bridge.py --simulate cycle --debounce 3
 ```
 
-Available `--simulate` modes: `dry`, `runoff`, `blockage`, `cycle`.
+Available `--simulate` modes: `dry`, `runoff`, `blockage`, `near_overflow`, `overflow`, `uncalibrated`, `cycle`.
 
 ## 2. Running the Flutter Dashboard
 
@@ -48,7 +46,7 @@ flutter pub get
 flutter run -d chrome
 ```
 
-You can also toggle **Demo Mode** directly in the dashboard's top bar to test *Dry / Idle*, *Active Runoff*, and *Segment A -> B Blockage* without running `bridge.py`.
+You can also toggle **Demo** directly in the dashboard's top bar to test all states without running `bridge.py`.
 
 ## 3. Running Tests
 
@@ -58,8 +56,9 @@ You can also toggle **Demo Mode** directly in the dashboard's top bar to test *D
 python3 -m unittest discover -s tests -v
 ```
 
-### Flutter Widget Tests
+### Flutter Analysis & Widget Tests
 
 ```bash
+flutter analyze
 flutter test
 ```
