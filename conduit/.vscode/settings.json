@@ -1,11 +1,16 @@
 {
   "C_Cpp.intelliSenseEngine": "Tag Parser",
   "C_Cpp.intelliSenseCacheSize": 512,
+  "C_Cpp.maxMemory": 2048,
   "files.watcherExclude": {
-    "**/.pio/**": true
+    "**/.pio/**": true,
+    "**/build/**": true,
+    "**/.git/objects/**": true
   },
   "search.exclude": {
-    "**/.pio/**": true
+    "**/.pio": true,
+    "**/.pio/**": true,
+    "**/build": true
   },
   "platformio-ide.autoRebuildAutocompleteIndex": false
 }
