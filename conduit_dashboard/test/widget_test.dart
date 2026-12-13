@@ -4,22 +4,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:conduit_dashboard/main.dart';
 
 void main() {
-  testWidgets('Conduit dashboard renders catch basin monitoring overview',
+  testWidgets('Conduit minimalist dashboard renders only the 5 core components',
       (WidgetTester tester) async {
     await tester.pumpWidget(const ConduitApp());
 
     expect(find.text('Conduit'), findsOneWidget);
     expect(find.text('DRY / IDLE'), findsOneWidget);
-    expect(find.text('Water Depth'), findsWidgets);
-    expect(find.text('Flow Rate'), findsWidgets);
-    expect(find.text('HC-SR04 Distance'), findsOneWidget);
-    expect(find.text('State Logic'), findsOneWidget);
-    expect(find.text('Catch Basin Cross-Section'), findsOneWidget);
-    expect(find.text('Telemetry Trends'), findsOneWidget);
+    expect(find.text('Water Level'), findsOneWidget);
+    expect(find.text('Water Flow'), findsOneWidget);
+    expect(find.text('Water Level (cm)'), findsOneWidget);
+    expect(find.text('Water Flow (L/min)'), findsOneWidget);
+    expect(find.text('Incident Log'), findsOneWidget);
+    expect(find.text('Clear'), findsOneWidget);
     expect(find.text('Export CSV'), findsOneWidget);
+
+    // Stripped clutter should not be present
+    expect(find.text('Calibration'), findsNothing);
+    expect(find.text('HC-SR04 AirGap'), findsNothing);
+    expect(find.text('State Logic'), findsNothing);
   });
 
-  testWidgets('Demo Mode enables presets and simulates catch basin telemetry',
+  testWidgets('Simulation mode toggles states and logs/clears blockage incidents',
       (WidgetTester tester) async {
     await tester.pumpWidget(const ConduitApp());
 
@@ -29,48 +34,23 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pump();
 
-    expect(find.text('SIMULATED'), findsOneWidget);
+    expect(find.text('Simulation'), findsOneWidget);
     expect(find.text('Dry / Idle'), findsOneWidget);
     expect(find.text('Active Runoff'), findsOneWidget);
     expect(find.text('Blockage Warning'), findsOneWidget);
-    expect(find.text('Critical: Near Overflow'), findsOneWidget);
-    expect(find.text('--.- cm'), findsNothing);
-    expect(find.text('--.-- L/min'), findsNothing);
-  });
+    expect(find.text('Near Overflow'), findsOneWidget);
+    expect(find.text('Overflow (> 10 cm)'), findsOneWidget);
 
-  testWidgets('Calibration drawer opens and exposes main.cpp thresholds',
-      (WidgetTester tester) async {
-    await tester.pumpWidget(const ConduitApp());
+    await tester.tap(find.text('Overflow (> 10 cm)'));
+    await tester.pump();
 
-    await tester.tap(find.text('Calibration'));
-    await tester.pumpAndSettle();
+    expect(find.text('CRITICAL: OVERFLOW (> 10 CM)'), findsWidgets);
+    expect(find.text('10.0 cm'), findsWidgets);
 
-    expect(find.text('Calibration'), findsWidgets);
-    expect(find.text('SENSOR_HEIGHT_CM'), findsOneWidget);
-    expect(find.text('BLOCKAGE_DEPTH_CM'), findsOneWidget);
+    await tester.ensureVisible(find.text('Clear'));
+    await tester.tap(find.text('Clear'));
+    await tester.pump();
 
-    final Finder drawerScrollable = find.descendant(
-      of: find.byType(Drawer),
-      matching: find.byType(Scrollable),
-    );
-    await tester.scrollUntilVisible(
-      find.text('SURCHARGE_FILL_PCT'),
-      200.0,
-      scrollable: drawerScrollable,
-    );
-    expect(find.text('SURCHARGE_FILL_PCT'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('MIN_FLOW_LMIN'),
-      200.0,
-      scrollable: drawerScrollable,
-    );
-    expect(find.text('MIN_FLOW_LMIN'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('3s (main.cpp)'),
-      200.0,
-      scrollable: drawerScrollable,
-    );
-    expect(find.text('3s (main.cpp)'), findsOneWidget);
-    expect(find.text('10s Extended'), findsOneWidget);
+    expect(find.text('No incidents recorded.'), findsOneWidget);
   });
 }

@@ -1,220 +1,85 @@
 import 'package:flutter/material.dart';
 
-import '../models/telemetry.dart';
+class WaterLevelBasinCard extends StatelessWidget {
+  final double waterLevelCm;
+  final double fillPercent;
+  final Color statusColor;
+  final bool isDraining;
+  final bool isObstructed;
+  final bool hasData;
 
-class CatchBasinDiagramCard extends StatefulWidget {
-  final HydraulicState state;
-  final double waterDepthCm;
-  final double? distanceCm;
-  final double flowLmin;
-  final CalibrationConfig config;
-  final bool blindZone;
-
-  const CatchBasinDiagramCard({
+  const WaterLevelBasinCard({
     super.key,
-    required this.state,
-    required this.waterDepthCm,
-    required this.distanceCm,
-    required this.flowLmin,
-    required this.config,
-    required this.blindZone,
+    required this.waterLevelCm,
+    required this.fillPercent,
+    required this.statusColor,
+    required this.isDraining,
+    required this.isObstructed,
+    required this.hasData,
   });
 
   @override
-  State<CatchBasinDiagramCard> createState() => _CatchBasinDiagramCardState();
-}
-
-class _CatchBasinDiagramCardState extends State<CatchBasinDiagramCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseController;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 950),
-    );
-    _syncAnimation();
-  }
-
-  @override
-  void didUpdateWidget(covariant CatchBasinDiagramCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.state != widget.state) {
-      _syncAnimation();
-    }
-  }
-
-  void _syncAnimation() {
-    final bool isAlert = widget.state == HydraulicState.checkingSurcharge ||
-        widget.state == HydraulicState.blockageWarning ||
-        widget.state == HydraulicState.criticalNearOverflow;
-    if (isAlert) {
-      if (!_pulseController.isAnimating) {
-        _pulseController.repeat(reverse: true);
-      }
-    } else {
-      _pulseController.stop();
-      _pulseController.value = 1.0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    super.dispose();
-  }
-
-  Color _stateColor() {
-    return switch (widget.state) {
-      HydraulicState.dryIdle => const Color(0xFF10B981),
-      HydraulicState.activeRunoff => const Color(0xFF38BDF8),
-      HydraulicState.checkingSurcharge => const Color(0xFFF59E0B),
-      HydraulicState.blockageWarning => const Color(0xFFF97316),
-      HydraulicState.criticalNearOverflow => const Color(0xFFEF4444),
-    };
-  }
-
-  String _stateBadge() {
-    return switch (widget.state) {
-      HydraulicState.dryIdle => 'CLEAR',
-      HydraulicState.activeRunoff => 'DRAINING',
-      HydraulicState.checkingSurcharge => 'CHECKING',
-      HydraulicState.blockageWarning => 'OBSTRUCTED',
-      HydraulicState.criticalNearOverflow => 'NEAR OVERFLOW',
-    };
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final bool isAlert = widget.state == HydraulicState.checkingSurcharge ||
-        widget.state == HydraulicState.blockageWarning ||
-        widget.state == HydraulicState.criticalNearOverflow;
-    final Color baseColor = _stateColor();
-    final double maxWater =
-        widget.config.maxWaterLevelCm > 0 ? widget.config.maxWaterLevelCm : 10.0;
-    final double sensorHeight = widget.config.containerHeightCm > 0
-        ? widget.config.containerHeightCm
-        : 20.0;
-    final double fillRatio = (widget.waterDepthCm / maxWater).clamp(0.0, 1.0);
-    final double headroomCm =
-        (maxWater - widget.waterDepthCm).clamp(0.0, maxWater);
-    final bool isDraining = widget.flowLmin >= widget.config.minFlowLmin &&
-        widget.state != HydraulicState.blockageWarning &&
-        widget.state != HydraulicState.criticalNearOverflow;
+    final double clampedCm = hasData ? waterLevelCm.clamp(0.0, 10.0) : 0.0;
+    final double pct =
+        hasData ? ((clampedCm / 10.0) * 100.0).clamp(0.0, 100.0) : 0.0;
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
               children: [
                 const Expanded(
                   child: Text(
-                    'Catch Basin Cross-Section',
-                    style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: baseColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: baseColor.withValues(alpha: 0.35)),
-                  ),
-                  child: Text(
-                    _stateBadge(),
+                    'Water Level',
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: baseColor,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF94A3B8),
                     ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  hasData ? '${pct.toStringAsFixed(0)}%' : '--%',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: hasData ? statusColor : const Color(0xFF64748B),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0A0F1A),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-              ),
-              child: AnimatedBuilder(
-                animation: _pulseController,
-                builder: (context, _) {
-                  final double pulse = isAlert
-                      ? (0.55 + 0.45 * _pulseController.value)
-                      : 1.0;
-                  return SizedBox(
-                    height: 255,
-                    width: double.infinity,
-                    child: CustomPaint(
-                      painter: _CatchBasinPainter(
-                        waterColor: baseColor.withValues(alpha: pulse),
-                        fillRatio: fillRatio,
-                        blockageRatio:
-                            (widget.config.blockageDepthCm / maxWater)
-                                .clamp(0.0, 1.0),
-                        surchargeRatio:
-                            (widget.config.surchargeDepthCm / maxWater)
-                                .clamp(0.0, 1.0),
-                        blindZoneRatio:
-                            (widget.config.minValidDistCm / maxWater)
-                                .clamp(0.0, 0.5),
-                        isObstructed: widget.state ==
-                                HydraulicState.blockageWarning ||
-                            widget.state == HydraulicState.criticalNearOverflow,
-                        isDraining: isDraining,
-                        blindZone: widget.blindZone,
-                        distanceLabel: widget.distanceCm != null
-                            ? '${widget.distanceCm!.toStringAsFixed(1)} cm'
-                            : null,
-                        depthLabel:
-                            '${widget.waterDepthCm.toStringAsFixed(1)} cm',
-                      ),
-                    ),
-                  );
-                },
+            const SizedBox(height: 8),
+            Text(
+              hasData ? '${clampedCm.toStringAsFixed(1)} cm' : '--.- cm',
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFFE2E8F0),
+                letterSpacing: -0.5,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: _MiniStat(
-                    label: 'Sensor Mount',
-                    value: '${sensorHeight.toStringAsFixed(1)} cm',
-                    color: Colors.white70,
-                  ),
+            const SizedBox(height: 20),
+            SizedBox(
+              height: 180,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _BasinLevelPainter(
+                  fillRatio: (clampedCm / 10.0).clamp(0.0, 1.0),
+                  fillColor: hasData ? statusColor : const Color(0xFF475569),
+                  isDraining: hasData && isDraining,
+                  isObstructed: hasData && isObstructed,
                 ),
-                Expanded(
-                  child: _MiniStat(
-                    label: 'Filtered Dist',
-                    value: widget.distanceCm != null
-                        ? '${widget.distanceCm!.toStringAsFixed(1)} cm'
-                        : '--.- cm',
-                    color: widget.blindZone
-                        ? const Color(0xFFF59E0B)
-                        : const Color(0xFF38BDF8),
-                  ),
-                ),
-                Expanded(
-                  child: _MiniStat(
-                    label: 'Headroom',
-                    value: '${headroomCm.toStringAsFixed(1)} cm',
-                    color: headroomCm <= (maxWater * 0.2)
-                        ? const Color(0xFFEF4444)
-                        : const Color(0xFF10B981),
-                  ),
-                ),
-              ],
+              ),
             ),
           ],
         ),
@@ -223,277 +88,125 @@ class _CatchBasinDiagramCardState extends State<CatchBasinDiagramCard>
   }
 }
 
-class _MiniStat extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _MiniStat({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 10.5,
-            color: Colors.white.withValues(alpha: 0.45),
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: color,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _CatchBasinPainter extends CustomPainter {
-  final Color waterColor;
+class _BasinLevelPainter extends CustomPainter {
   final double fillRatio;
-  final double blockageRatio;
-  final double surchargeRatio;
-  final double blindZoneRatio;
-  final bool isObstructed;
+  final Color fillColor;
   final bool isDraining;
-  final bool blindZone;
-  final String? distanceLabel;
-  final String depthLabel;
+  final bool isObstructed;
 
-  const _CatchBasinPainter({
-    required this.waterColor,
+  const _BasinLevelPainter({
     required this.fillRatio,
-    required this.blockageRatio,
-    required this.surchargeRatio,
-    required this.blindZoneRatio,
-    required this.isObstructed,
+    required this.fillColor,
     required this.isDraining,
-    required this.blindZone,
-    required this.distanceLabel,
-    required this.depthLabel,
+    required this.isObstructed,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    const double sensorY = 20;
-    const double basinLeft = 40;
-    final double basinRight = size.width - 76;
-    const double basinTop = 44;
-    final double basinBottom = size.height - 14;
-    final double basinHeight = basinBottom - basinTop;
-    final double sensorCenterX = (basinLeft + basinRight) / 2;
+    const double leftTickPad = 48;
+    const double pipeWidth = 54;
+    const double topPad = 8;
+    const double bottomPad = 8;
 
-    final Rect basinBg = Rect.fromLTRB(
-      basinLeft,
-      basinTop,
-      basinRight,
-      basinBottom,
+    const double tankLeft = leftTickPad;
+    final double tankRight = size.width - pipeWidth;
+    const double tankTop = topPad;
+    final double tankBottom = size.height - bottomPad;
+    final double tankHeight = tankBottom - tankTop;
+
+    final double pipeBottom = tankBottom - tankHeight * 0.12;
+    final double pipeTop = tankBottom - tankHeight * 0.34;
+    final double pipeEnd = size.width - 4;
+
+    // Flat basin & output pipe interior
+    final Rect tankRect = Rect.fromLTRB(tankLeft, tankTop, tankRight, tankBottom);
+    canvas.drawRect(
+      tankRect,
+      Paint()..color = const Color(0xFF111720),
     );
     canvas.drawRect(
-      basinBg,
-      Paint()..color = Colors.white.withValues(alpha: 0.02),
+      Rect.fromLTRB(tankRight, pipeTop, pipeEnd, pipeBottom),
+      Paint()..color = const Color(0xFF111720),
     );
 
-    if (blindZoneRatio > 0) {
-      final double blindBottom = basinTop + basinHeight * blindZoneRatio;
-      canvas.drawRect(
-        Rect.fromLTRB(basinLeft, basinTop, basinRight, blindBottom),
-        Paint()..color = const Color(0xFFF59E0B).withValues(alpha: 0.07),
+    // Threshold tick lines (4 cm = 0.4, 8 cm = 0.8) inside tank behind water
+    for (final double ratio in const [0.4, 0.8]) {
+      final double y = tankBottom - tankHeight * ratio;
+      _drawDashedLine(
+        canvas,
+        tankLeft + 1,
+        tankRight - 1,
+        y,
+        const Color(0xFF263040),
       );
     }
 
-    final Color sensorColor =
-        blindZone ? const Color(0xFFF59E0B) : const Color(0xFF38BDF8);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(sensorCenterX, sensorY),
-          width: 54,
-          height: 16,
-        ),
-        const Radius.circular(4),
-      ),
-      Paint()..color = sensorColor,
-    );
-    canvas.drawCircle(
-      Offset(sensorCenterX - 12, sensorY + 4),
-      4,
-      Paint()..color = const Color(0xFF0A0F1A),
-    );
-    canvas.drawCircle(
-      Offset(sensorCenterX + 12, sensorY + 4),
-      4,
-      Paint()..color = const Color(0xFF0A0F1A),
-    );
-
-    final double waterTop = basinBottom - basinHeight * fillRatio;
+    // Flat water fill (0 to 10 cm)
     if (fillRatio > 0.005) {
+      final double waterTop = tankBottom - tankHeight * fillRatio;
       final Rect waterRect = Rect.fromLTRB(
-        basinLeft + 2,
+        tankLeft + 1,
         waterTop,
-        basinRight - 2,
-        basinBottom - 2,
+        tankRight - 1,
+        tankBottom - 1,
       );
       canvas.drawRect(
         waterRect,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              waterColor.withValues(alpha: 0.4),
-              waterColor.withValues(alpha: 0.14),
-            ],
-          ).createShader(waterRect),
+        Paint()..color = fillColor.withValues(alpha: 0.2),
       );
       canvas.drawLine(
-        Offset(basinLeft + 2, waterTop),
-        Offset(basinRight - 2, waterTop),
+        Offset(tankLeft + 1, waterTop),
+        Offset(tankRight - 1, waterTop),
         Paint()
-          ..color = waterColor
+          ..color = fillColor
           ..strokeWidth = 2.0,
       );
     }
 
-    final Paint pingPaint = Paint()
-      ..color = sensorColor.withValues(alpha: 0.5)
-      ..strokeWidth = 1.4;
-    for (double y = sensorY + 12; y < waterTop - 4; y += 8) {
-      canvas.drawLine(
-        Offset(sensorCenterX, y),
-        Offset(sensorCenterX, y + 4),
-        pingPaint,
-      );
-    }
-
-    if (distanceLabel != null && waterTop - basinTop > 22) {
-      final TextPainter distTp = TextPainter(
-        text: TextSpan(
-          text: distanceLabel,
-          style: TextStyle(
-            color: sensorColor.withValues(alpha: 0.85),
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      distTp.paint(
-        canvas,
-        Offset(sensorCenterX + 8, (basinTop + waterTop) / 2 - distTp.height / 2),
-      );
-    }
-
-    if (basinBottom - waterTop > 22) {
-      final TextPainter depthTp = TextPainter(
-        text: TextSpan(
-          text: depthLabel,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      depthTp.paint(
-        canvas,
-        Offset(
-          sensorCenterX - depthTp.width / 2,
-          (waterTop + basinBottom) / 2 - depthTp.height / 2,
-        ),
-      );
-    }
-
-    _drawThresholdLine(
-      canvas,
-      basinLeft,
-      basinRight,
-      basinBottom - basinHeight * surchargeRatio,
-      const Color(0xFFEF4444),
-      'SUR',
-    );
-    _drawThresholdLine(
-      canvas,
-      basinLeft,
-      basinRight,
-      basinBottom - basinHeight * blockageRatio,
-      const Color(0xFFF97316),
-      'BLK',
-    );
-
-    final double pipeTop = basinBottom - 50;
-    final double pipeBottom = basinBottom - 22;
-    final double pipeEnd = size.width - 8;
-
-    canvas.drawRect(
-      Rect.fromLTRB(basinRight, pipeTop, pipeEnd, pipeBottom),
-      Paint()..color = Colors.white.withValues(alpha: 0.02),
-    );
-
+    // Open-top 10 cm basin walls + output pipe on the right
     final Paint wallPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.4)
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
+      ..color = const Color(0xFF475569)
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.square
+      ..strokeJoin = StrokeJoin.miter
       ..style = PaintingStyle.stroke;
 
-    final Path walls = Path()
-      ..moveTo(basinLeft, basinTop)
-      ..lineTo(basinLeft, basinBottom)
-      ..lineTo(basinRight, basinBottom)
-      ..lineTo(basinRight, pipeBottom);
-    canvas.drawPath(walls, wallPaint);
-    canvas.drawLine(
-      Offset(basinRight, basinTop),
-      Offset(basinRight, pipeTop),
-      wallPaint,
-    );
-    canvas.drawLine(
-      Offset(basinRight, pipeTop),
-      Offset(pipeEnd, pipeTop),
-      wallPaint,
-    );
-    canvas.drawLine(
-      Offset(basinRight, pipeBottom),
-      Offset(pipeEnd, pipeBottom),
-      wallPaint,
-    );
+    final Path leftBottomPipe = Path()
+      ..moveTo(tankLeft, tankTop)
+      ..lineTo(tankLeft, tankBottom)
+      ..lineTo(tankRight, tankBottom)
+      ..lineTo(tankRight, pipeBottom)
+      ..lineTo(pipeEnd, pipeBottom);
+    canvas.drawPath(leftBottomPipe, wallPaint);
 
+    final Path rightUpperPipe = Path()
+      ..moveTo(tankRight, tankTop)
+      ..lineTo(tankRight, pipeTop)
+      ..lineTo(pipeEnd, pipeTop);
+    canvas.drawPath(rightUpperPipe, wallPaint);
+
+    // Output pipe state cue (obstruction block or draining flow arrows)
     if (isObstructed) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTRB(
-            basinRight + 10,
-            pipeTop + 3,
-            basinRight + 24,
-            pipeBottom - 3,
+            tankRight + 10,
+            pipeTop + 4,
+            tankRight + 22,
+            pipeBottom - 4,
           ),
-          const Radius.circular(3),
+          const Radius.circular(2),
         ),
-        Paint()..color = const Color(0xFFEF4444),
+        Paint()..color = fillColor,
       );
     } else if (isDraining) {
       final double midY = (pipeTop + pipeBottom) / 2;
       final Paint arrowPaint = Paint()
-        ..color = const Color(0xFF38BDF8)
-        ..strokeWidth = 1.8
+        ..color = fillColor
+        ..strokeWidth = 1.6
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke;
-      for (final double x in [basinRight + 16, basinRight + 34]) {
+      for (final double x in [tankRight + 15, tankRight + 32]) {
         final Path arrow = Path()
           ..moveTo(x - 5, midY)
           ..lineTo(x + 4, midY)
@@ -503,45 +216,63 @@ class _CatchBasinPainter extends CustomPainter {
         canvas.drawPath(arrow, arrowPaint);
       }
     }
+
+    // Clean tick marks & labels at 0, 4, 8, 10 cm on the left
+    const List<(double, String)> ticks = [
+      (1.0, '10 cm'),
+      (0.8, '8 cm'),
+      (0.4, '4 cm'),
+      (0.0, '0 cm'),
+    ];
+
+    final Paint tickPaint = Paint()
+      ..color = const Color(0xFF475569)
+      ..strokeWidth = 1.2;
+
+    for (final (double ratio, String label) in ticks) {
+      final double y = tankBottom - tankHeight * ratio;
+      canvas.drawLine(
+        Offset(tankLeft - 6, y),
+        Offset(tankLeft, y),
+        tickPaint,
+      );
+      final TextPainter tp = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: Color(0xFF94A3B8),
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(tankLeft - 10 - tp.width, y - tp.height / 2));
+    }
   }
 
-  void _drawThresholdLine(
+  void _drawDashedLine(
     Canvas canvas,
-    double left,
-    double right,
+    double startX,
+    double endX,
     double y,
     Color color,
-    String tag,
   ) {
     final Paint p = Paint()
-      ..color = color.withValues(alpha: 0.55)
+      ..color = color
       ..strokeWidth = 1.0;
-    for (double x = left + 4; x < right - 4; x += 8) {
-      canvas.drawLine(Offset(x, y), Offset(x + 4, y), p);
+    for (double x = startX; x < endX; x += 8) {
+      final double segEnd = (x + 4 < endX) ? x + 4 : endX;
+      canvas.drawLine(Offset(x, y), Offset(segEnd, y), p);
     }
-
-    final TextPainter tp = TextPainter(
-      text: TextSpan(
-        text: tag,
-        style: TextStyle(
-          color: color.withValues(alpha: 0.8),
-          fontSize: 9,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, Offset(left - tp.width - 6, y - tp.height / 2));
   }
 
   @override
-  bool shouldRepaint(covariant _CatchBasinPainter oldDelegate) {
-    return oldDelegate.waterColor != waterColor ||
-        oldDelegate.fillRatio != fillRatio ||
-        oldDelegate.isObstructed != isObstructed ||
+  bool shouldRepaint(covariant _BasinLevelPainter oldDelegate) {
+    return oldDelegate.fillRatio != fillRatio ||
+        oldDelegate.fillColor != fillColor ||
         oldDelegate.isDraining != isDraining ||
-        oldDelegate.blindZone != blindZone ||
-        oldDelegate.distanceLabel != distanceLabel ||
-        oldDelegate.depthLabel != depthLabel;
+        oldDelegate.isObstructed != isObstructed;
   }
 }
